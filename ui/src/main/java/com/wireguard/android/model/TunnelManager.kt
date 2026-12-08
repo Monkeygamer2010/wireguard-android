@@ -42,6 +42,7 @@ class TunnelManager(private val configStore: ConfigStore) : BaseObservable() {
     private val context: Context = get()
     private val tunnelMap: ObservableSortedKeyedArrayList<String, ObservableTunnel> = ObservableSortedKeyedArrayList(TunnelComparator)
     private var haveLoaded = false
+    val onDemandMonitor = OnDemandMonitor(this)
 
     private fun addToList(name: String, config: Config?, state: Tunnel.State): ObservableTunnel {
         val tunnel = ObservableTunnel(this, name, config, state)
@@ -88,6 +89,8 @@ class TunnelManager(private val configStore: ConfigStore) : BaseObservable() {
         } catch (e: Throwable) {
             Log.e(TAG, Log.getStackTraceString(e))
         }
+        if (tunnel.isOnDemandEnabled)
+            onDemandMonitor.update()
     }
 
     @get:Bindable
@@ -124,6 +127,7 @@ class TunnelManager(private val configStore: ConfigStore) : BaseObservable() {
             haveLoaded = true
             restoreState(true)
             tunnels.complete(tunnelMap)
+            onDemandMonitor.update()
         }
     }
 
@@ -147,15 +151,18 @@ class TunnelManager(private val configStore: ConfigStore) : BaseObservable() {
         if (normalizedRules != tunnel.onDemandRules) {
             UserKnobs.setOnDemandRules(tunnel.name, normalizedRules)
             tunnel.onOnDemandRulesChanged(normalizedRules)
+            if (normalizedRules.isEmpty && tunnel.isOnDemandEnabled)
+                setOnDemandEnabled(tunnel, false)
+            else if (tunnel.isOnDemandEnabled)
+                onDemandMonitor.update()
         }
-        if (normalizedRules.isEmpty && tunnel.isOnDemandEnabled)
-            setOnDemandEnabled(tunnel, false)
         normalizedRules
     }
 
     suspend fun setOnDemandEnabled(tunnel: ObservableTunnel, enabled: Boolean): Boolean = withContext(Dispatchers.Main.immediate) {
         tunnel.onOnDemandEnabledChanged(enabled && !tunnel.onDemandRules.isEmpty)
         saveOnDemandState()
+        onDemandMonitor.update()
         tunnel.isOnDemandEnabled
     }
 
