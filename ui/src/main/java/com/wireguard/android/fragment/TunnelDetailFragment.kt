@@ -15,12 +15,15 @@ import androidx.core.view.MenuProvider
 import androidx.databinding.DataBindingUtil
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
+import com.wireguard.android.Application
 import com.wireguard.android.R
 import com.wireguard.android.backend.Tunnel
 import com.wireguard.android.databinding.TunnelDetailFragmentBinding
 import com.wireguard.android.databinding.TunnelDetailPeerBinding
 import com.wireguard.android.model.ObservableTunnel
 import com.wireguard.android.util.QuantityFormatter
+import com.wireguard.android.util.SsidAccess
+import com.wireguard.android.util.SsidAccessRequester
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -31,6 +34,7 @@ class TunnelDetailFragment : BaseFragment(), MenuProvider {
     private var binding: TunnelDetailFragmentBinding? = null
     private var lastState = Tunnel.State.TOGGLE
     private var timerActive = true
+    private val ssidAccessRequester = SsidAccessRequester(this) { updateOnDemandStatus() }
 
     override fun onMenuItemSelected(menuItem: MenuItem): Boolean {
         return false
@@ -62,6 +66,7 @@ class TunnelDetailFragment : BaseFragment(), MenuProvider {
 
     override fun onResume() {
         super.onResume()
+        updateOnDemandStatus()
         timerActive = true
         lifecycleScope.launch {
             while (timerActive) {
@@ -87,6 +92,21 @@ class TunnelDetailFragment : BaseFragment(), MenuProvider {
         }
         lastState = Tunnel.State.TOGGLE
         lifecycleScope.launch { updateStats() }
+    }
+
+    @Suppress("UNUSED_PARAMETER")
+    fun onSsidAccessAction(view: View?) = ssidAccessRequester.request()
+
+    private fun updateOnDemandStatus() {
+        lifecycleScope.launch {
+            val context = context ?: return@launch
+            val paused = Application.getTunnelManager().onDemandMonitor.isPaused()
+            val status = SsidAccess.check(context)
+            val binding = binding ?: return@launch
+            binding.onDemandPaused = paused
+            binding.ssidWarning = if (status == SsidAccess.Status.GRANTED) null else context.getString(SsidAccess.warning(status))
+            binding.ssidAction = context.getString(SsidAccess.action(status))
+        }
     }
 
     override fun onStop() {

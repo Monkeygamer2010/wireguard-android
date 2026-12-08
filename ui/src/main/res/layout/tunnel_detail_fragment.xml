@@ -8,7 +8,11 @@
 
     <data>
 
+        <import type="android.text.TextUtils" />
+
         <import type="com.wireguard.android.backend.Tunnel.State" />
+
+        <import type="com.wireguard.android.model.OnDemandRules.SsidMode" />
 
         <import type="com.wireguard.android.util.ClipboardUtils" />
 
@@ -23,6 +27,18 @@
         <variable
             name="config"
             type="com.wireguard.config.Config" />
+
+        <variable
+            name="onDemandPaused"
+            type="boolean" />
+
+        <variable
+            name="ssidWarning"
+            type="String" />
+
+        <variable
+            name="ssidAction"
+            type="String" />
     </data>
 
     <ScrollView
@@ -319,6 +335,100 @@
                 app:layout_constraintStart_toStartOf="parent"
                 app:layout_constraintTop_toBottomOf="@+id/tunnel_detail_card"
                 tools:ignore="UselessLeaf" />
+
+            <com.google.android.material.card.MaterialCardView
+                android:id="@+id/on_demand_card"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_margin="8dp"
+                android:visibility="@{tunnel != null &amp;&amp; !tunnel.onDemandRules.isEmpty() ? android.view.View.VISIBLE : android.view.View.GONE}"
+                app:layout_constraintStart_toStartOf="parent"
+                app:layout_constraintTop_toBottomOf="@+id/peers_layout">
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical">
+
+                    <com.google.android.material.textview.MaterialTextView
+                        android:id="@+id/on_demand_title"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="@string/on_demand_activation"
+                        android:textAppearance="?attr/textAppearanceTitleMedium" />
+
+                    <TextView
+                        android:id="@+id/on_demand_networks_label"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="8dp"
+                        android:labelFor="@+id/on_demand_networks_text"
+                        android:text="@string/on_demand_networks" />
+
+                    <TextView
+                        android:id="@+id/on_demand_networks_text"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="@{tunnel.onDemandRules.wifi ? (tunnel.onDemandRules.mobileData ? @string/on_demand_wifi_or_mobile_data : @string/on_demand_wifi_only) : @string/on_demand_mobile_data_only}"
+                        android:textAppearance="?attr/textAppearanceBodyLarge"
+                        tools:text="Wi-Fi or mobile data" />
+
+                    <TextView
+                        android:id="@+id/on_demand_ssids_label"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="8dp"
+                        android:labelFor="@+id/on_demand_ssids_text"
+                        android:text="@{tunnel.onDemandRules.ssidMode == SsidMode.ONLY ? @string/on_demand_only_ssids : @string/on_demand_except_ssids}"
+                        android:visibility="@{tunnel.onDemandRules.usesSsids ? android.view.View.VISIBLE : android.view.View.GONE}"
+                        tools:text="@string/on_demand_except_ssids" />
+
+                    <TextView
+                        android:id="@+id/on_demand_ssids_text"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="@{TextUtils.join(`, `, tunnel.onDemandRules.ssids)}"
+                        android:textAppearance="?attr/textAppearanceBodyLarge"
+                        android:visibility="@{tunnel.onDemandRules.usesSsids ? android.view.View.VISIBLE : android.view.View.GONE}"
+                        tools:text="Home" />
+
+                    <TextView
+                        android:id="@+id/on_demand_paused_text"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="8dp"
+                        android:text="@string/on_demand_paused"
+                        android:textAppearance="?attr/textAppearanceBodyMedium"
+                        android:visibility="@{onDemandPaused &amp;&amp; tunnel.onDemandEnabled ? android.view.View.VISIBLE : android.view.View.GONE}" />
+
+                    <LinearLayout
+                        android:id="@+id/on_demand_ssid_warning"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="8dp"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal"
+                        android:visibility="@{ssidWarning != null &amp;&amp; tunnel.onDemandRules.usesSsids ? android.view.View.VISIBLE : android.view.View.GONE}">
+
+                        <TextView
+                            android:id="@+id/on_demand_ssid_warning_text"
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:text="@{ssidWarning}"
+                            android:textAppearance="?attr/textAppearanceBodySmall"
+                            android:textColor="?attr/colorError" />
+
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/on_demand_ssid_warning_action"
+                            style="@style/Widget.Material3.Button.TextButton"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:onClick="@{fragment::onSsidAccessAction}"
+                            android:text="@{ssidAction}" />
+                    </LinearLayout>
+                </LinearLayout>
+            </com.google.android.material.card.MaterialCardView>
         </androidx.constraintlayout.widget.ConstraintLayout>
     </ScrollView>
 </layout>
