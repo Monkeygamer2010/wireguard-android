@@ -83,6 +83,11 @@ class TunnelManager(private val configStore: ConfigStore) : BaseObservable() {
                 lastUsedTunnel = tunnel
             throw e
         }
+        try {
+            UserKnobs.removeOnDemandSettings(listOf(tunnel.name))
+        } catch (e: Throwable) {
+            Log.e(TAG, Log.getStackTraceString(e))
+        }
     }
 
     @get:Bindable
@@ -115,10 +120,47 @@ class TunnelManager(private val configStore: ConfigStore) : BaseObservable() {
             val lastUsedName = UserKnobs.lastUsedTunnel.first()
             if (lastUsedName != null)
                 lastUsedTunnel = tunnelMap[lastUsedName]
+            loadOnDemandSettings()
             haveLoaded = true
             restoreState(true)
             tunnels.complete(tunnelMap)
         }
+    }
+
+    private suspend fun loadOnDemandSettings() {
+        try {
+            val rules = UserKnobs.onDemandRules.first()
+            val onDemandTunnels = UserKnobs.onDemandTunnels.first()
+            for (tunnel in tunnelMap) {
+                tunnel.onOnDemandRulesChanged(rules[tunnel.name] ?: OnDemandRules())
+                tunnel.onOnDemandEnabledChanged(tunnel.name in onDemandTunnels && !tunnel.onDemandRules.isEmpty)
+            }
+            // Forget the settings of tunnels whose configuration is gone.
+            UserKnobs.removeOnDemandSettings((rules.keys + onDemandTunnels).filter { !tunnelMap.containsKey(it) })
+        } catch (e: Throwable) {
+            Log.e(TAG, Log.getStackTraceString(e))
+        }
+    }
+
+    suspend fun setOnDemandRules(tunnel: ObservableTunnel, rules: OnDemandRules): OnDemandRules = withContext(Dispatchers.Main.immediate) {
+        val normalizedRules = rules.normalized()
+        if (normalizedRules != tunnel.onDemandRules) {
+            UserKnobs.setOnDemandRules(tunnel.name, normalizedRules)
+            tunnel.onOnDemandRulesChanged(normalizedRules)
+        }
+        if (normalizedRules.isEmpty && tunnel.isOnDemandEnabled)
+            setOnDemandEnabled(tunnel, false)
+        normalizedRules
+    }
+
+    suspend fun setOnDemandEnabled(tunnel: ObservableTunnel, enabled: Boolean): Boolean = withContext(Dispatchers.Main.immediate) {
+        tunnel.onOnDemandEnabledChanged(enabled && !tunnel.onDemandRules.isEmpty)
+        saveOnDemandState()
+        tunnel.isOnDemandEnabled
+    }
+
+    private suspend fun saveOnDemandState() {
+        UserKnobs.setOnDemandTunnels(tunnelMap.filter { it.isOnDemandEnabled }.map { it.name }.toSet())
     }
 
     private fun refreshTunnelStates() {
@@ -177,7 +219,13 @@ class TunnelManager(private val configStore: ConfigStore) : BaseObservable() {
             if (originalState == Tunnel.State.UP)
                 withContext(Dispatchers.IO) { getBackend().setState(tunnel, Tunnel.State.DOWN, null) }
             withContext(Dispatchers.IO) { configStore.rename(tunnel.name, name) }
+            val oldName = tunnel.name
             newName = tunnel.onNameChanged(name)
+            try {
+                UserKnobs.renameOnDemandSettings(oldName, name)
+            } catch (e: Throwable) {
+                Log.e(TAG, Log.getStackTraceString(e))
+            }
             if (originalState == Tunnel.State.UP)
                 withContext(Dispatchers.IO) { getBackend().setState(tunnel, Tunnel.State.UP, tunnel.config) }
         } catch (e: Throwable) {

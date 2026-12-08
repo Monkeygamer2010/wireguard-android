@@ -106,6 +106,27 @@ class ObservableTunnel internal constructor(
 
 
     @get:Bindable
+    var onDemandRules = OnDemandRules()
+        private set
+
+    fun onOnDemandRulesChanged(rules: OnDemandRules): OnDemandRules {
+        this.onDemandRules = rules
+        notifyPropertyChanged(BR.onDemandRules)
+        return rules
+    }
+
+    @get:Bindable
+    var isOnDemandEnabled = false
+        private set
+
+    fun onOnDemandEnabledChanged(enabled: Boolean): Boolean {
+        this.isOnDemandEnabled = enabled
+        notifyPropertyChanged(BR.onDemandEnabled)
+        return enabled
+    }
+
+
+    @get:Bindable
     var statistics: Statistics? = null
         get() {
             if (field == null || field?.isStale != false)

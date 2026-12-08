@@ -5,6 +5,10 @@
 package com.wireguard.android.model
 
 import com.wireguard.android.backend.Tunnel
+import org.json.JSONArray
+import org.json.JSONException
+import org.json.JSONObject
+import java.util.Locale
 
 /**
  * Rules that bring a tunnel up or down automatically, depending on the network the device uses,
@@ -49,6 +53,14 @@ data class OnDemandRules(
         is Network.Wifi -> if (wifi && matchesSsid(network.ssid)) Tunnel.State.UP else Tunnel.State.DOWN
     }
 
+    /** Returns these rules as a JSON object, the form they are stored in. */
+    fun toJson(): String = JSONObject()
+        .put(JSON_MOBILE_DATA, mobileData)
+        .put(JSON_WIFI, wifi)
+        .put(JSON_SSID_MODE, ssidMode.name.lowercase(Locale.ROOT))
+        .put(JSON_SSIDS, JSONArray(ssids))
+        .toString()
+
     private fun matchesSsid(ssid: String?) = when (ssidMode) {
         SsidMode.ANY -> true
         SsidMode.ONLY -> ssid != null && ssid in ssids
@@ -71,6 +83,31 @@ data class OnDemandRules(
     data class Connection(val isWifi: Boolean, val ssid: String? = null)
 
     companion object {
+        private const val JSON_MOBILE_DATA = "mobile_data"
+        private const val JSON_WIFI = "wifi"
+        private const val JSON_SSID_MODE = "ssids_mode"
+        private const val JSON_SSIDS = "ssids"
+
+        /**
+         * Parses rules stored by [toJson]. Unknown keys are ignored, so that more can be added
+         * later, but rules that cannot be understood are rejected by returning null.
+         */
+        fun fromJson(json: String): OnDemandRules? = try {
+            val obj = JSONObject(json)
+            val ssidMode = obj.optString(JSON_SSID_MODE, SsidMode.ANY.name.lowercase(Locale.ROOT))
+            val ssids = obj.optJSONArray(JSON_SSIDS)
+            OnDemandRules(
+                obj.optBoolean(JSON_MOBILE_DATA),
+                obj.optBoolean(JSON_WIFI),
+                SsidMode.entries.first { it.name.lowercase(Locale.ROOT) == ssidMode },
+                if (ssids == null) emptyList() else List(ssids.length()) { ssids.getString(it) }
+            ).normalized()
+        } catch (_: JSONException) {
+            null
+        } catch (_: NoSuchElementException) {
+            null
+        }
+
         /**
          * Returns the kind of network the device uses, given its connections. Wi-Fi takes
          * precedence, because the system prefers it, and a Wi-Fi connection whose name is known

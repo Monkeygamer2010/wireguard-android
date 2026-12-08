@@ -10,6 +10,7 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
 import com.wireguard.android.Application
+import com.wireguard.android.model.OnDemandRules
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 
@@ -86,6 +87,69 @@ object UserKnobs {
                 it.remove(RUNNING_TUNNELS)
             else
                 it[RUNNING_TUNNELS] = runningTunnels
+        }
+    }
+
+    private const val ON_DEMAND_RULES_PREFIX = "on_demand_rules/"
+    private fun onDemandRulesKey(tunnelName: String) = stringPreferencesKey(ON_DEMAND_RULES_PREFIX + tunnelName)
+    val onDemandRules: Flow<Map<String, OnDemandRules>>
+        get() = Application.getPreferencesDataStore().data.map { preferences ->
+            preferences.asMap().mapNotNull { (key, value) ->
+                if (!key.name.startsWith(ON_DEMAND_RULES_PREFIX) || value !is String)
+                    return@mapNotNull null
+                val rules = OnDemandRules.fromJson(value) ?: return@mapNotNull null
+                key.name.substring(ON_DEMAND_RULES_PREFIX.length) to rules
+            }.toMap()
+        }
+
+    suspend fun setOnDemandRules(tunnelName: String, rules: OnDemandRules) {
+        Application.getPreferencesDataStore().edit {
+            if (rules.isEmpty)
+                it.remove(onDemandRulesKey(tunnelName))
+            else
+                it[onDemandRulesKey(tunnelName)] = rules.toJson()
+        }
+    }
+
+    private val ON_DEMAND_TUNNELS = stringSetPreferencesKey("on_demand_tunnels")
+    val onDemandTunnels: Flow<Set<String>>
+        get() = Application.getPreferencesDataStore().data.map {
+            it[ON_DEMAND_TUNNELS] ?: emptySet()
+        }
+
+    suspend fun setOnDemandTunnels(onDemandTunnels: Set<String>) {
+        Application.getPreferencesDataStore().edit {
+            if (onDemandTunnels.isEmpty())
+                it.remove(ON_DEMAND_TUNNELS)
+            else
+                it[ON_DEMAND_TUNNELS] = onDemandTunnels
+        }
+    }
+
+    suspend fun renameOnDemandSettings(oldName: String, newName: String) {
+        Application.getPreferencesDataStore().edit {
+            val rules = it[onDemandRulesKey(oldName)]
+            it.remove(onDemandRulesKey(oldName))
+            if (rules != null)
+                it[onDemandRulesKey(newName)] = rules
+            val onDemandTunnels = it[ON_DEMAND_TUNNELS]
+            if (onDemandTunnels != null && oldName in onDemandTunnels)
+                it[ON_DEMAND_TUNNELS] = onDemandTunnels - oldName + newName
+        }
+    }
+
+    suspend fun removeOnDemandSettings(tunnelNames: Collection<String>) {
+        if (tunnelNames.isEmpty())
+            return
+        Application.getPreferencesDataStore().edit {
+            for (name in tunnelNames)
+                it.remove(onDemandRulesKey(name))
+            val onDemandTunnels = it[ON_DEMAND_TUNNELS] ?: return@edit
+            val remaining = onDemandTunnels - tunnelNames.toSet()
+            if (remaining.isEmpty())
+                it.remove(ON_DEMAND_TUNNELS)
+            else if (remaining.size != onDemandTunnels.size)
+                it[ON_DEMAND_TUNNELS] = remaining
         }
     }
 
