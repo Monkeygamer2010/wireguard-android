@@ -29,11 +29,13 @@ import com.wireguard.android.util.ErrorMessages
 import com.wireguard.android.util.applicationScope
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 
 /**
@@ -97,6 +99,15 @@ class OnDemandMonitor(private val manager: TunnelManager) {
     suspend fun refresh() {
         unregisterCallback()
         update()
+    }
+
+    /**
+     * Runs [block] on the main thread once no evaluation is in progress, and keeps evaluations
+     * from starting until it is done, so that the user and on-demand don't change the state of
+     * tunnels at the same time.
+     */
+    suspend fun <T> whileNotEvaluating(block: suspend () -> T): T = withContext(Dispatchers.Main.immediate) {
+        evaluationMutex.withLock { block() }
     }
 
     /** Whether on-demand is paused because this app is the Always-on VPN. */

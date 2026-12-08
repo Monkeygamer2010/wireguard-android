@@ -49,8 +49,11 @@ class KernelModuleEnablerPreference(context: Context, attrs: AttributeSet?) : Pr
                 setState(State.DISABLING)
                 UserKnobs.setEnableKernelModule(false)
             }
-            val observableTunnels = Application.getTunnelManager().getTunnels()
-            val downings = observableTunnels.map { async(SupervisorJob()) { it.setStateAsync(Tunnel.State.DOWN) } }
+            val tunnelManager = Application.getTunnelManager()
+            val observableTunnels = tunnelManager.getTunnels()
+            // Bring tunnels down without turning them off, which would disable on-demand.
+            val downings = observableTunnels.filter { it.state != Tunnel.State.DOWN }
+                .map { async(SupervisorJob()) { tunnelManager.setTunnelState(it, Tunnel.State.DOWN) } }
             try {
                 downings.awaitAll()
                 withContext(Dispatchers.IO) {

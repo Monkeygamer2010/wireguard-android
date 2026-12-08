@@ -8,6 +8,8 @@
 
     <data>
 
+        <import type="android.view.View" />
+
         <import type="com.wireguard.android.model.ObservableTunnel" />
 
         <import type="com.wireguard.android.backend.Tunnel.State" />
@@ -52,6 +54,22 @@
             android:textAppearance="?attr/textAppearanceBodyLarge"
             tools:text="@sample/interface_names.json/names/names/name" />
 
+        <TextView
+            android:id="@+id/on_demand_label"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_centerVertical="true"
+            android:layout_marginStart="8dp"
+            android:layout_marginEnd="8dp"
+            android:layout_toStartOf="@+id/tunnel_switch"
+            android:layout_toEndOf="@+id/tunnel_name"
+            android:gravity="end"
+            android:maxLines="1"
+            android:text="@string/on_demand"
+            android:textAppearance="?attr/textAppearanceBodySmall"
+            android:textColor="?attr/colorOnSurfaceVariant"
+            android:visibility="@{item.onDemandEnabled ? View.VISIBLE : View.GONE}" />
+
         <com.wireguard.android.widget.ToggleSwitch
             android:id="@+id/tunnel_switch"
             android:layout_width="wrap_content"
@@ -59,7 +77,7 @@
             android:layout_alignParentEnd="true"
             android:layout_centerVertical="true"
             android:nextFocusLeft="@+id/tunnel_list_item"
-            app:checked="@{item.state == State.UP}"
+            app:checked="@{item.state == State.UP || item.onDemandEnabled}"
             app:onBeforeCheckedChanged="@{fragment::setTunnelState}"
             tools:checked="@sample/interface_names.json/names/checked/checked" />
     </com.wireguard.android.widget.MultiselectableRelativeLayout>

@@ -165,11 +165,15 @@ class QuickTileService : TileService() {
                 tile.label = getString(R.string.app_name)
                 tile.state = Tile.STATE_INACTIVE
                 tile.icon = iconOff
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q)
+                    tile.subtitle = null
             }
             else -> {
                 tile.label = tunnel.name
-                tile.state = if (tunnel.state == Tunnel.State.UP) Tile.STATE_ACTIVE else Tile.STATE_INACTIVE
-                tile.icon = if (tunnel.state == Tunnel.State.UP) iconOn else iconOff
+                tile.state = if (tunnel.isSwitchedOn) Tile.STATE_ACTIVE else Tile.STATE_INACTIVE
+                tile.icon = if (tunnel.isSwitchedOn) iconOn else iconOff
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q)
+                    tile.subtitle = if (tunnel.isOnDemandEnabled) getString(R.string.on_demand) else null
             }
         }
         tile.updateTile()
@@ -181,7 +185,7 @@ class QuickTileService : TileService() {
                 sender.removeOnPropertyChangedCallback(this)
                 return
             }
-            if (propertyId != 0 && propertyId != BR.state)
+            if (propertyId != 0 && propertyId != BR.state && propertyId != BR.onDemandEnabled)
                 return
             updateTile()
         }

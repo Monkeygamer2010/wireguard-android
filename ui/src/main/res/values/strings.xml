@@ -173,6 +173,7 @@
     <string name="no_config_error">Trying to bring up a tunnel with no config</string>
     <string name="no_configs_error">No configurations found</string>
     <string name="no_tunnels_error">No tunnels exist</string>
+    <string name="on_demand">On-demand</string>
     <string name="parse_error_generic">string</string>
     <string name="parse_error_inet_address">IP address</string>
     <string name="parse_error_inet_endpoint">endpoint</string>

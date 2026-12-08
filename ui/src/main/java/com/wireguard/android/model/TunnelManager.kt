@@ -17,8 +17,11 @@ import com.wireguard.android.Application.Companion.getBackend
 import com.wireguard.android.Application.Companion.getTunnelManager
 import com.wireguard.android.BR
 import com.wireguard.android.R
+import com.wireguard.android.backend.BackendException
+import com.wireguard.android.backend.GoBackend
 import com.wireguard.android.backend.Statistics
 import com.wireguard.android.backend.Tunnel
+import com.wireguard.android.backend.WgQuickBackend
 import com.wireguard.android.configStore.ConfigStore
 import com.wireguard.android.databinding.ObservableSortedKeyedArrayList
 import com.wireguard.android.util.ErrorMessages
@@ -159,11 +162,67 @@ class TunnelManager(private val configStore: ConfigStore) : BaseObservable() {
         normalizedRules
     }
 
+    /**
+     * Enables or disables on-demand for a tunnel. On backends that run only one tunnel at a time,
+     * only one tunnel can have on-demand enabled, so enabling it disables it for the others.
+     */
     suspend fun setOnDemandEnabled(tunnel: ObservableTunnel, enabled: Boolean): Boolean = withContext(Dispatchers.Main.immediate) {
+        if (enabled && isSingleTunnelBackend()) {
+            for (other in tunnelMap)
+                if (other != tunnel && other.isOnDemandEnabled)
+                    other.onOnDemandEnabledChanged(false)
+        }
         tunnel.onOnDemandEnabledChanged(enabled && !tunnel.onDemandRules.isEmpty)
         saveOnDemandState()
         onDemandMonitor.update()
         tunnel.isOnDemandEnabled
+    }
+
+    private suspend fun isSingleTunnelBackend() = getBackend() !is WgQuickBackend || !UserKnobs.multipleTunnels.first()
+
+    /**
+     * Turns a tunnel on or off as asked by the user, from its switch, the Quick Settings tile or
+     * the remote control intents, with the semantics of the iOS app:
+     *
+     * - Turning on a tunnel that has on-demand rules enables on-demand, which brings it up or
+     *   not depending on the network. Turning it off disables on-demand and brings it down.
+     * - Tunnels without rules are brought up or down as before.
+     * - On backends that run only one tunnel at a time, turning on a tunnel disables on-demand
+     *   for the others, so that it does not bring them back up.
+     */
+    suspend fun switchTunnel(tunnel: ObservableTunnel, on: Boolean): Tunnel.State = onDemandMonitor.whileNotEvaluating {
+        val hasRules = !tunnel.onDemandRules.isEmpty
+        if (on && hasRules && getBackend() is GoBackend && GoBackend.VpnService.prepare(context) != null) {
+            // Let the switch go back to its previous state.
+            tunnel.onOnDemandEnabledChanged(tunnel.isOnDemandEnabled)
+            throw BackendException(BackendException.Reason.VPN_NOT_AUTHORIZED)
+        }
+        if (on && isSingleTunnelBackend()) {
+            val others = tunnelMap.filter { it != tunnel }
+            val onDemandOthers = others.filter { it.isOnDemandEnabled }
+            if (onDemandOthers.isNotEmpty()) {
+                for (other in onDemandOthers)
+                    other.onOnDemandEnabledChanged(false)
+                saveOnDemandState()
+                onDemandMonitor.update()
+            }
+            // Bringing up a tunnel replaces the one that is up, but on-demand might not bring it up.
+            if (hasRules) {
+                for (other in others)
+                    if (other.state == Tunnel.State.UP)
+                        setTunnelState(other, Tunnel.State.DOWN)
+            }
+        }
+        val state = Tunnel.State.of(on)
+        if (hasRules) {
+            setOnDemandEnabled(tunnel, on)
+            // Bring the tunnel down when turned off, or up when on-demand is paused.
+            if (state != tunnel.state && (!on || onDemandMonitor.isPaused()))
+                setTunnelState(tunnel, state)
+        } else if (state != tunnel.state) {
+            setTunnelState(tunnel, state)
+        }
+        tunnel.state
     }
 
     private suspend fun saveOnDemandState() {
@@ -187,9 +246,12 @@ class TunnelManager(private val configStore: ConfigStore) : BaseObservable() {
             return
         val previouslyRunning = UserKnobs.runningTunnels.first()
         if (previouslyRunning.isEmpty()) return
+        // On-demand decides the state of tunnels that have it enabled, unless it is paused.
+        val onDemandPaused = onDemandMonitor.isPaused()
         withContext(Dispatchers.IO) {
             try {
-                tunnelMap.filter { previouslyRunning.contains(it.name) }.map { async(Dispatchers.IO + SupervisorJob()) { setTunnelState(it, Tunnel.State.UP) } }
+                tunnelMap.filter { previouslyRunning.contains(it.name) && (onDemandPaused || !it.isOnDemandEnabled) }
+                    .map { async(Dispatchers.IO + SupervisorJob()) { setTunnelState(it, Tunnel.State.UP) } }
                     .awaitAll()
             } catch (e: Throwable) {
                 Log.e(TAG, Log.getStackTraceString(e))
@@ -287,7 +349,7 @@ class TunnelManager(private val configStore: ConfigStore) : BaseObservable() {
                 val tunnels = manager.getTunnels()
                 val tunnel = tunnels[tunnelName] ?: return@launch
                 try {
-                    manager.setTunnelState(tunnel, state)
+                    tunnel.setStateAsync(state)
                 } catch (e: Throwable) {
                     Toast.makeText(context, ErrorMessages[e], Toast.LENGTH_LONG).show()
                 }

@@ -61,12 +61,18 @@ class ObservableTunnel internal constructor(
         return state
     }
 
+    /**
+     * Turns the tunnel on or off, like its switch: for a tunnel with on-demand rules, this enables
+     * or disables on-demand. See [TunnelManager.switchTunnel].
+     */
     suspend fun setStateAsync(state: Tunnel.State): Tunnel.State = withContext(Dispatchers.Main.immediate) {
-        if (state != this@ObservableTunnel.state)
-            manager.setTunnelState(this@ObservableTunnel, state)
-        else
-            this@ObservableTunnel.state
+        val on = if (state == Tunnel.State.TOGGLE) !isSwitchedOn else state == Tunnel.State.UP
+        manager.switchTunnel(this@ObservableTunnel, on)
     }
+
+    /** Whether the tunnel's switch is on: the tunnel is up, or on-demand is enabled. */
+    val isSwitchedOn
+        get() = state == Tunnel.State.UP || isOnDemandEnabled
 
 
     @get:Bindable
