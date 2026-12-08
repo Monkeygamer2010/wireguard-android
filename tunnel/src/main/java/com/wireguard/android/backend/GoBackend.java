@@ -5,9 +5,12 @@
 
 package com.wireguard.android.backend;
 
+import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
+import android.content.ServiceConnection;
 import android.os.Build;
+import android.os.IBinder;
 import android.os.ParcelFileDescriptor;
 import android.system.OsConstants;
 import android.util.Log;
@@ -48,6 +51,7 @@ public final class GoBackend implements Backend {
     @Nullable private Config currentConfig;
     @Nullable private Tunnel currentTunnel;
     private int currentTunnelHandle = -1;
+    @Nullable private ServiceConnection vpnServiceConnection;
 
     /**
      * Public constructor for GoBackend.
@@ -233,6 +237,8 @@ public final class GoBackend implements Backend {
                 if (originalTunnel != null)
                     setStateInternal(originalTunnel, originalConfig, State.UP);
                 throw e;
+            } finally {
+                unbindVpnService();
             }
         } else if (state == State.DOWN && tunnel == currentTunnel) {
             setStateInternal(tunnel, null, State.DOWN);
@@ -254,7 +260,11 @@ public final class GoBackend implements Backend {
             final VpnService service;
             if (!vpnService.isDone()) {
                 Log.d(TAG, "Requesting to start VpnService");
-                context.startService(new Intent(context, VpnService.class));
+                try {
+                    context.startService(new Intent(context, VpnService.class));
+                } catch (final IllegalStateException e) {
+                    bindVpnService(e);
+                }
             }
 
             try {
@@ -364,6 +374,44 @@ public final class GoBackend implements Backend {
         }
 
         tunnel.onStateChange(state);
+    }
+
+    /**
+     * Bind to {@link VpnService} to create it when it cannot be started, which is the case for
+     * apps in the background since Android 8. Unlike starting the service, binding to it does not
+     * run {@link VpnService#onStartCommand}, so it is not mistaken for Always-on VPN. Our binding
+     * only needs to last until the tunnel is up: from then on the system holds its own binding to
+     * the service, which it drops when the tunnel goes down or the VPN is revoked.
+     *
+     * @param startException The exception thrown when starting the service.
+     */
+    private void bindVpnService(final IllegalStateException startException) throws BackendException {
+        if (vpnServiceConnection != null)
+            return;
+        Log.d(TAG, "Unable to start VpnService, binding to it instead: " + startException.getMessage());
+        final ServiceConnection connection = new ServiceConnection() {
+            @Override
+            public void onServiceConnected(final ComponentName name, final IBinder service) {
+            }
+
+            @Override
+            public void onServiceDisconnected(final ComponentName name) {
+            }
+        };
+        if (!context.bindService(new Intent(context, VpnService.class), connection, Context.BIND_AUTO_CREATE)) {
+            context.unbindService(connection);
+            final BackendException be = new BackendException(Reason.UNABLE_TO_START_VPN);
+            be.initCause(startException);
+            throw be;
+        }
+        vpnServiceConnection = connection;
+    }
+
+    private void unbindVpnService() {
+        if (vpnServiceConnection == null)
+            return;
+        context.unbindService(vpnServiceConnection);
+        vpnServiceConnection = null;
     }
 
     /**
