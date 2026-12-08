@@ -472,7 +472,7 @@ ends with the single `Assisted-by:` trailer (see open question 5).
 
 ## 12. Implementation notes (Phase 2, 2026-12-08)
 
-The series is on branch `on-demand` (8 commits on `e7b3a3c`). Where it differs from the design above:
+The series is on branch `on-demand` (9 commits on `e7b3a3c`; the 9th, for the Google Play build, was added in Phase 3). Where it differs from the design above:
 
 - **JSON codec** lives in commit 2 (storage), not commit 1, so commit 1 stays free of Android
   classes and fully unit-tested (14 JUnit tests: every cell of the §3 table, normalisation,
@@ -506,3 +506,55 @@ The series is on branch `on-demand` (8 commits on `e7b3a3c`). Where it differs f
 - **Lint**: the 5 lint errors on `lintDebug` are pre-existing (QuickTile*, Application,
   SnackbarUpdateShower); the series adds none, and only MissingTranslation warnings for its
   new strings (expected: Crowdin).
+
+## 13. Notes for the cover letter
+
+### Google Play and background location
+
+Google Play only accepts updates of an app that declares `ACCESS_BACKGROUND_LOCATION` once a
+"Location permissions" declaration has been approved in the Play Console (App content >
+Sensitive app permissions). That burden would fall on the maintainers, so the series offers two
+options:
+
+- **Keep SSID rules on Play (drop patch 9).** The maintainers file the declaration for one
+  feature, "on-demand activation by Wi-Fi network name". Play wants background location to be
+  core functionality with a significant user benefit, and says "whenever possible" to use
+  foreground location; whether a VPN's per-SSID activation qualifies is the reviewer's call
+  (the Play pages say nothing about VPNs or SSIDs). The declaration needs a video (30 s or less
+  recommended) showing the feature activating from the background, the in-app disclosure and
+  the runtime prompt; a privacy policy that covers location, in the app and on the store
+  listing; and a new declaration whenever the feature changes. The disclosure in patch 7 is
+  written to Play's prominent disclosure rules: it says "location data", "even when the app is
+  closed or not in use", names the one feature that uses it, says the data stays on the device
+  and is never stored or shared, and comes right before each runtime request (foreground, then
+  background on Android 10+). Only its Continue button leads to the request; Cancel, Back or
+  tapping outside asks for nothing.
+- **Leave SSID rules out of the Play build (apply patch 9).** The googleplay build removes
+  `ACCESS_BACKGROUND_LOCATION`, `ACCESS_FINE_LOCATION` and `ACCESS_COARSE_LOCATION` with
+  `tools:node="remove"`, as it already does for `REQUEST_INSTALL_PACKAGES`, and hides the SSID
+  choices. Mobile data and Wi-Fi rules keep working (they need no location). SSID rules saved
+  by another build of the same package (the standalone APK) apply to any Wi-Fi network there,
+  which keeps the tunnel up rather than down, and stay stored until the tunnel is edited. No
+  declaration, video or location wording in the privacy policy is needed. Other builds keep
+  SSID rules.
+
+### Remote-control intents now follow the switch
+
+`SET_TUNNEL_UP` and `SET_TUNNEL_DOWN` go through the same path as the switch and the Quick
+Settings tile, with the iOS semantics. External apps (Tasker and the like) rely on these
+intents, so this is a visible change, although only for tunnels that use on-demand:
+
+- `SET_TUNNEL_DOWN` on a tunnel with on-demand rules disables on-demand and brings it down; it
+  stays down until it is turned on again.
+- `SET_TUNNEL_UP` on a tunnel with rules enables on-demand, which then brings it up only if the
+  current network matches the rules (e.g. not on an excluded home Wi-Fi). It no longer forces
+  the tunnel up, unless on-demand is paused because WireGuard is the Always-on VPN.
+- On backends that run one tunnel at a time (GoBackend, or kernel without "multiple tunnels"),
+  `SET_TUNNEL_UP` on any tunnel disables on-demand on the other tunnels, so that on-demand does
+  not bring them back.
+- Tunnels without rules, and users who never set rules, see no change (apart from patch 1
+  making the intents work while the app is in the background).
+
+Question for the maintainers: keep this, make the intents act only on the tunnel state and
+leave on-demand as it is (on-demand may then undo them at the next network change), or add
+separate actions for on-demand?
