@@ -25,6 +25,7 @@ import com.wireguard.android.backend.WgQuickBackend
 import com.wireguard.android.configStore.ConfigStore
 import com.wireguard.android.databinding.ObservableSortedKeyedArrayList
 import com.wireguard.android.util.ErrorMessages
+import com.wireguard.android.util.SsidAccess
 import com.wireguard.android.util.UserKnobs
 import com.wireguard.android.util.applicationScope
 import com.wireguard.config.Config
@@ -139,7 +140,11 @@ class TunnelManager(private val configStore: ConfigStore) : BaseObservable() {
             val rules = UserKnobs.onDemandRules.first()
             val onDemandTunnels = UserKnobs.onDemandTunnels.first()
             for (tunnel in tunnelMap) {
-                tunnel.onOnDemandRulesChanged(rules[tunnel.name] ?: OnDemandRules())
+                var tunnelRules = rules[tunnel.name] ?: OnDemandRules()
+                // Rules for SSIDs that this build cannot recognize apply to any Wi-Fi network.
+                if (!SsidAccess.isAvailable)
+                    tunnelRules = tunnelRules.copy(ssidMode = OnDemandRules.SsidMode.ANY, ssids = emptyList())
+                tunnel.onOnDemandRulesChanged(tunnelRules)
                 tunnel.onOnDemandEnabledChanged(tunnel.name in onDemandTunnels && !tunnel.onDemandRules.isEmpty)
             }
             // Forget the settings of tunnels whose configuration is gone.

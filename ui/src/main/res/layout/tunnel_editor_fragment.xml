@@ -14,6 +14,8 @@
 
         <import type="com.wireguard.android.util.ClipboardUtils" />
 
+        <import type="com.wireguard.android.util.SsidAccess" />
+
         <import type="com.wireguard.android.widget.KeyInputFilter" />
 
         <import type="com.wireguard.android.widget.NameInputFilter" />
@@ -353,7 +355,7 @@
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
                             android:layout_marginStart="32dp"
-                            android:visibility="@{onDemand.wifi ? View.VISIBLE : View.GONE}">
+                            android:visibility="@{onDemand.wifi &amp;&amp; SsidAccess.isAvailable ? View.VISIBLE : View.GONE}">
 
                             <com.google.android.material.radiobutton.MaterialRadioButton
                                 android:id="@+id/on_demand_any_ssid"

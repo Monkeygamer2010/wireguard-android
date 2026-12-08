@@ -31,6 +31,7 @@ import androidx.fragment.app.Fragment
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.snackbar.Snackbar
 import com.wireguard.android.Application
+import com.wireguard.android.BuildConfig
 import com.wireguard.android.R
 import com.wireguard.android.model.OnDemandRules
 
@@ -47,6 +48,14 @@ object SsidAccess {
         NEEDS_BACKGROUND_LOCATION,
         LOCATION_OFF
     }
+
+    /**
+     * Whether this build offers rules for specific SSIDs at all. The googleplay build does not, as
+     * Google Play only allows background location access with an approved declaration, and does
+     * not declare the location permissions.
+     */
+    @JvmField
+    val isAvailable = BuildConfig.BUILD_TYPE != "googleplay"
 
     private var lastStatus: Status? = null
 
