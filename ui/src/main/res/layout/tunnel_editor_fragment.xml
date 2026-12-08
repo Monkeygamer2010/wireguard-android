@@ -33,6 +33,18 @@
         <variable
             name="onDemand"
             type="com.wireguard.android.viewmodel.OnDemandProxy" />
+
+        <variable
+            name="connectedSsid"
+            type="String" />
+
+        <variable
+            name="ssidWarning"
+            type="String" />
+
+        <variable
+            name="ssidAction"
+            type="String" />
     </data>
 
     <androidx.coordinatorlayout.widget.CoordinatorLayout
@@ -348,7 +360,7 @@
                                 android:layout_width="match_parent"
                                 android:layout_height="wrap_content"
                                 android:checked="@{onDemand.ssidMode == SsidMode.ANY}"
-                                android:onClick="@{() -> onDemand.setSsidMode(SsidMode.ANY)}"
+                                android:onClick="@{() -> fragment.onSsidModeSelected(SsidMode.ANY)}"
                                 android:text="@string/on_demand_any_ssid" />
 
                             <com.google.android.material.radiobutton.MaterialRadioButton
@@ -356,7 +368,7 @@
                                 android:layout_width="match_parent"
                                 android:layout_height="wrap_content"
                                 android:checked="@{onDemand.ssidMode == SsidMode.ONLY}"
-                                android:onClick="@{() -> onDemand.setSsidMode(SsidMode.ONLY)}"
+                                android:onClick="@{() -> fragment.onSsidModeSelected(SsidMode.ONLY)}"
                                 android:text="@string/on_demand_only_ssids" />
 
                             <com.google.android.material.radiobutton.MaterialRadioButton
@@ -364,7 +376,7 @@
                                 android:layout_width="match_parent"
                                 android:layout_height="wrap_content"
                                 android:checked="@{onDemand.ssidMode == SsidMode.EXCEPT}"
-                                android:onClick="@{() -> onDemand.setSsidMode(SsidMode.EXCEPT)}"
+                                android:onClick="@{() -> fragment.onSsidModeSelected(SsidMode.EXCEPT)}"
                                 android:text="@string/on_demand_except_ssids" />
                         </RadioGroup>
 
@@ -388,6 +400,43 @@
                                 android:minLines="2"
                                 android:text="@={onDemand.ssids}" />
                         </com.google.android.material.textfield.TextInputLayout>
+
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/on_demand_add_connected_ssid"
+                            style="@style/Widget.Material3.Button.TextButton"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginStart="32dp"
+                            android:onClick="@{fragment::onAddConnectedSsid}"
+                            android:text="@{@string/on_demand_add_connected_ssid(connectedSsid)}"
+                            android:visibility="@{connectedSsid != null &amp;&amp; onDemand.wifi &amp;&amp; onDemand.ssidMode != SsidMode.ANY ? View.VISIBLE : View.GONE}" />
+
+                        <LinearLayout
+                            android:id="@+id/on_demand_ssid_warning"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginStart="32dp"
+                            android:gravity="center_vertical"
+                            android:orientation="horizontal"
+                            android:visibility="@{ssidWarning != null &amp;&amp; onDemand.wifi &amp;&amp; onDemand.ssidMode != SsidMode.ANY ? View.VISIBLE : View.GONE}">
+
+                            <TextView
+                                android:id="@+id/on_demand_ssid_warning_text"
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_weight="1"
+                                android:text="@{ssidWarning}"
+                                android:textAppearance="?attr/textAppearanceBodySmall"
+                                android:textColor="?attr/colorError" />
+
+                            <com.google.android.material.button.MaterialButton
+                                android:id="@+id/on_demand_ssid_warning_action"
+                                style="@style/Widget.Material3.Button.TextButton"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:onClick="@{fragment::onSsidAccessAction}"
+                                android:text="@{ssidAction}" />
+                        </LinearLayout>
                     </LinearLayout>
                 </com.google.android.material.card.MaterialCardView>
             </LinearLayout>

@@ -29,9 +29,13 @@ import com.wireguard.android.backend.Tunnel
 import com.wireguard.android.databinding.TunnelEditorFragmentBinding
 import com.wireguard.android.model.ObservableTunnel
 import com.wireguard.android.model.OnDemandRules
+import com.wireguard.android.model.OnDemandRules.SsidMode
 import com.wireguard.android.util.AdminKnobs
 import com.wireguard.android.util.BiometricAuthenticator
+import com.wireguard.android.util.ConnectedSsidObserver
 import com.wireguard.android.util.ErrorMessages
+import com.wireguard.android.util.SsidAccess
+import com.wireguard.android.util.SsidAccessRequester
 import com.wireguard.android.viewmodel.ConfigProxy
 import com.wireguard.android.viewmodel.OnDemandProxy
 import com.wireguard.config.Config
@@ -44,6 +48,8 @@ class TunnelEditorFragment : BaseFragment(), MenuProvider {
     private var haveShownKeys = false
     private var binding: TunnelEditorFragmentBinding? = null
     private var tunnel: ObservableTunnel? = null
+    private var connectedSsidObserver: ConnectedSsidObserver? = null
+    private val ssidAccessRequester = SsidAccessRequester(this) { updateSsidAccess() }
 
     private fun onConfigLoaded(config: Config) {
         binding?.config = ConfigProxy(config)
@@ -82,7 +88,19 @@ class TunnelEditorFragment : BaseFragment(), MenuProvider {
             executePendingBindings()
             privateKeyTextLayout.setEndIconOnClickListener { config?.`interface`?.generateKeyPair() }
         }
+        connectedSsidObserver = ConnectedSsidObserver(inflater.context) { binding?.connectedSsid = it }
         return binding?.root
+    }
+
+    override fun onResume() {
+        super.onResume()
+        connectedSsidObserver?.start()
+        updateSsidAccess()
+    }
+
+    override fun onPause() {
+        connectedSsidObserver?.stop()
+        super.onPause()
     }
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
@@ -92,6 +110,8 @@ class TunnelEditorFragment : BaseFragment(), MenuProvider {
 
     override fun onDestroyView() {
         activity?.window?.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        connectedSsidObserver?.stop()
+        connectedSsidObserver = null
         binding = null
         super.onDestroyView()
     }
@@ -200,6 +220,37 @@ class TunnelEditorFragment : BaseFragment(), MenuProvider {
                 }
             }
             fragment.show(childFragmentManager, null)
+        }
+    }
+
+    fun onSsidModeSelected(mode: SsidMode) {
+        val onDemand = binding?.onDemand ?: return
+        if (onDemand.ssidMode == mode)
+            return
+        onDemand.ssidMode = mode
+        if (mode != SsidMode.ANY)
+            ssidAccessRequester.request()
+    }
+
+    @Suppress("UNUSED_PARAMETER")
+    fun onAddConnectedSsid(view: View?) {
+        val onDemand = binding?.onDemand ?: return
+        val ssid = binding?.connectedSsid ?: return
+        val ssids = OnDemandRules.parseSsids(onDemand.ssids)
+        if (ssid !in ssids)
+            onDemand.ssids = (ssids + ssid).joinToString("\n")
+    }
+
+    @Suppress("UNUSED_PARAMETER")
+    fun onSsidAccessAction(view: View?) = ssidAccessRequester.request()
+
+    private fun updateSsidAccess() {
+        lifecycleScope.launch {
+            val context = context ?: return@launch
+            val status = SsidAccess.check(context)
+            val binding = binding ?: return@launch
+            binding.ssidWarning = if (status == SsidAccess.Status.GRANTED) null else context.getString(SsidAccess.warning(status))
+            binding.ssidAction = context.getString(SsidAccess.action(status))
         }
     }
 
