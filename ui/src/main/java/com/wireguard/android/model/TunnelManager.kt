@@ -149,13 +149,21 @@ class TunnelManager(private val configStore: ConfigStore) : BaseObservable() {
         }
     }
 
+    /**
+     * Sets the on-demand rules of a tunnel, as the editor does in the iOS app: adding rules to a
+     * tunnel that is up enables on-demand, removing all rules disables it, and changing them
+     * otherwise keeps it as it is.
+     */
     suspend fun setOnDemandRules(tunnel: ObservableTunnel, rules: OnDemandRules): OnDemandRules = withContext(Dispatchers.Main.immediate) {
         val normalizedRules = rules.normalized()
+        val hadRules = !tunnel.onDemandRules.isEmpty
         if (normalizedRules != tunnel.onDemandRules) {
             UserKnobs.setOnDemandRules(tunnel.name, normalizedRules)
             tunnel.onOnDemandRulesChanged(normalizedRules)
             if (normalizedRules.isEmpty && tunnel.isOnDemandEnabled)
                 setOnDemandEnabled(tunnel, false)
+            else if (!hadRules && !normalizedRules.isEmpty && tunnel.state == Tunnel.State.UP)
+                setOnDemandEnabled(tunnel, true)
             else if (tunnel.isOnDemandEnabled)
                 onDemandMonitor.update()
         }

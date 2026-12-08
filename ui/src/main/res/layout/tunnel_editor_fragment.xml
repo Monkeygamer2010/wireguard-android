@@ -8,6 +8,10 @@
 
     <data>
 
+        <import type="android.view.View" />
+
+        <import type="com.wireguard.android.model.OnDemandRules.SsidMode" />
+
         <import type="com.wireguard.android.util.ClipboardUtils" />
 
         <import type="com.wireguard.android.widget.KeyInputFilter" />
@@ -25,6 +29,10 @@
         <variable
             name="name"
             type="String" />
+
+        <variable
+            name="onDemand"
+            type="com.wireguard.android.viewmodel.OnDemandProxy" />
     </data>
 
     <androidx.coordinatorlayout.widget.CoordinatorLayout
@@ -289,6 +297,99 @@
                     android:textColor="?attr/colorSecondary"
                     app:layout_anchorGravity="bottom"
                     app:rippleColor="?attr/colorSecondary" />
+
+                <com.google.android.material.card.MaterialCardView
+                    android:id="@+id/on_demand_card"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="8dp"
+                    android:layout_marginTop="16dp"
+                    android:layout_marginEnd="8dp"
+                    android:layout_marginBottom="16dp">
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="vertical"
+                        android:paddingHorizontal="4dp"
+                        android:paddingBottom="4dp">
+
+                        <com.google.android.material.textview.MaterialTextView
+                            android:id="@+id/on_demand_title"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_margin="4dp"
+                            android:text="@string/on_demand_activation"
+                            android:textAppearance="?attr/textAppearanceTitleMedium" />
+
+                        <com.google.android.material.checkbox.MaterialCheckBox
+                            android:id="@+id/on_demand_mobile_data"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:checked="@={onDemand.mobileData}"
+                            android:text="@string/on_demand_mobile_data" />
+
+                        <com.google.android.material.checkbox.MaterialCheckBox
+                            android:id="@+id/on_demand_wifi"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:checked="@={onDemand.wifi}"
+                            android:text="@string/on_demand_wifi" />
+
+                        <RadioGroup
+                            android:id="@+id/on_demand_ssid_mode"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginStart="32dp"
+                            android:visibility="@{onDemand.wifi ? View.VISIBLE : View.GONE}">
+
+                            <com.google.android.material.radiobutton.MaterialRadioButton
+                                android:id="@+id/on_demand_any_ssid"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:checked="@{onDemand.ssidMode == SsidMode.ANY}"
+                                android:onClick="@{() -> onDemand.setSsidMode(SsidMode.ANY)}"
+                                android:text="@string/on_demand_any_ssid" />
+
+                            <com.google.android.material.radiobutton.MaterialRadioButton
+                                android:id="@+id/on_demand_only_ssids"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:checked="@{onDemand.ssidMode == SsidMode.ONLY}"
+                                android:onClick="@{() -> onDemand.setSsidMode(SsidMode.ONLY)}"
+                                android:text="@string/on_demand_only_ssids" />
+
+                            <com.google.android.material.radiobutton.MaterialRadioButton
+                                android:id="@+id/on_demand_except_ssids"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:checked="@{onDemand.ssidMode == SsidMode.EXCEPT}"
+                                android:onClick="@{() -> onDemand.setSsidMode(SsidMode.EXCEPT)}"
+                                android:text="@string/on_demand_except_ssids" />
+                        </RadioGroup>
+
+                        <com.google.android.material.textfield.TextInputLayout
+                            android:id="@+id/on_demand_ssids_layout"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginStart="32dp"
+                            android:layout_marginTop="4dp"
+                            android:layout_marginEnd="4dp"
+                            android:hint="@string/on_demand_ssids"
+                            android:visibility="@{onDemand.wifi &amp;&amp; onDemand.ssidMode != SsidMode.ANY ? View.VISIBLE : View.GONE}"
+                            app:helperText="@string/on_demand_ssids_helper">
+
+                            <com.google.android.material.textfield.TextInputEditText
+                                android:id="@+id/on_demand_ssids_text"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:gravity="top"
+                                android:inputType="textMultiLine|textNoSuggestions"
+                                android:minLines="2"
+                                android:text="@={onDemand.ssids}" />
+                        </com.google.android.material.textfield.TextInputLayout>
+                    </LinearLayout>
+                </com.google.android.material.card.MaterialCardView>
             </LinearLayout>
         </ScrollView>
     </androidx.coordinatorlayout.widget.CoordinatorLayout>

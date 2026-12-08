@@ -28,10 +28,12 @@ import com.wireguard.android.R
 import com.wireguard.android.backend.Tunnel
 import com.wireguard.android.databinding.TunnelEditorFragmentBinding
 import com.wireguard.android.model.ObservableTunnel
+import com.wireguard.android.model.OnDemandRules
 import com.wireguard.android.util.AdminKnobs
 import com.wireguard.android.util.BiometricAuthenticator
 import com.wireguard.android.util.ErrorMessages
 import com.wireguard.android.viewmodel.ConfigProxy
+import com.wireguard.android.viewmodel.OnDemandProxy
 import com.wireguard.config.Config
 import kotlinx.coroutines.launch
 
@@ -125,6 +127,7 @@ class TunnelEditorFragment : BaseFragment(), MenuProvider {
                 Snackbar.make(binding!!.mainContainer, error, Snackbar.LENGTH_LONG).show()
                 return false
             }
+            val newOnDemandRules = binding!!.onDemand!!.resolve()
             val activity = requireActivity()
             activity.lifecycleScope.launch {
                 when {
@@ -132,7 +135,9 @@ class TunnelEditorFragment : BaseFragment(), MenuProvider {
                         Log.d(TAG, "Attempting to create new tunnel " + binding!!.name)
                         val manager = Application.getTunnelManager()
                         try {
-                            onTunnelCreated(manager.create(binding!!.name!!, newConfig), null)
+                            val newTunnel = manager.create(binding!!.name!!, newConfig)
+                            manager.setOnDemandRules(newTunnel, newOnDemandRules)
+                            onTunnelCreated(newTunnel, null)
                         } catch (e: Throwable) {
                             onTunnelCreated(null, e)
                         }
@@ -142,9 +147,9 @@ class TunnelEditorFragment : BaseFragment(), MenuProvider {
                         Log.d(TAG, "Attempting to rename tunnel to " + binding!!.name)
                         try {
                             tunnel!!.setNameAsync(binding!!.name!!)
-                            onTunnelRenamed(tunnel!!, newConfig, null)
+                            onTunnelRenamed(tunnel!!, newConfig, newOnDemandRules, null)
                         } catch (e: Throwable) {
-                            onTunnelRenamed(tunnel!!, newConfig, e)
+                            onTunnelRenamed(tunnel!!, newConfig, newOnDemandRules, e)
                         }
                     }
 
@@ -152,6 +157,7 @@ class TunnelEditorFragment : BaseFragment(), MenuProvider {
                         Log.d(TAG, "Attempting to save config of " + tunnel!!.name)
                         try {
                             tunnel!!.setConfigAsync(newConfig)
+                            Application.getTunnelManager().setOnDemandRules(tunnel!!, newOnDemandRules)
                             onConfigSaved(tunnel!!, null)
                         } catch (e: Throwable) {
                             onConfigSaved(tunnel!!, e)
@@ -199,6 +205,7 @@ class TunnelEditorFragment : BaseFragment(), MenuProvider {
 
     override fun onSaveInstanceState(outState: Bundle) {
         if (binding != null) outState.putParcelable(KEY_LOCAL_CONFIG, binding!!.config)
+        if (binding != null) outState.putParcelable(KEY_LOCAL_ON_DEMAND, binding!!.onDemand)
         outState.putString(KEY_ORIGINAL_NAME, if (tunnel == null) null else tunnel!!.name)
         super.onSaveInstanceState(outState)
     }
@@ -210,6 +217,7 @@ class TunnelEditorFragment : BaseFragment(), MenuProvider {
         tunnel = newTunnel
         if (binding == null) return
         binding!!.config = ConfigProxy()
+        binding!!.onDemand = OnDemandProxy(tunnel?.onDemandRules ?: OnDemandRules())
         if (tunnel != null) {
             binding!!.name = tunnel!!.name
             lifecycleScope.launch {
@@ -244,7 +252,7 @@ class TunnelEditorFragment : BaseFragment(), MenuProvider {
     }
 
     private suspend fun onTunnelRenamed(
-        renamedTunnel: ObservableTunnel, newConfig: Config,
+        renamedTunnel: ObservableTunnel, newConfig: Config, newOnDemandRules: OnDemandRules,
         throwable: Throwable?
     ) {
         val ctx = activity ?: Application.get()
@@ -255,6 +263,7 @@ class TunnelEditorFragment : BaseFragment(), MenuProvider {
             Log.d(TAG, "Attempting to save config of renamed tunnel " + tunnel!!.name)
             try {
                 renamedTunnel.setConfigAsync(newConfig)
+                Application.getTunnelManager().setOnDemandRules(renamedTunnel, newOnDemandRules)
                 onConfigSaved(renamedTunnel, null)
             } catch (e: Throwable) {
                 onConfigSaved(renamedTunnel, e)
@@ -279,8 +288,14 @@ class TunnelEditorFragment : BaseFragment(), MenuProvider {
         } else {
             tunnel = selectedTunnel
             val config = BundleCompat.getParcelable(savedInstanceState, KEY_LOCAL_CONFIG, ConfigProxy::class.java)!!
+            val onDemand = BundleCompat.getParcelable(savedInstanceState, KEY_LOCAL_ON_DEMAND, OnDemandProxy::class.java)!!
             val originalName = savedInstanceState.getString(KEY_ORIGINAL_NAME)
-            if (tunnel != null && tunnel!!.name != originalName) onSelectedTunnelChanged(null, tunnel) else binding!!.config = config
+            if (tunnel != null && tunnel!!.name != originalName) {
+                onSelectedTunnelChanged(null, tunnel)
+            } else {
+                binding!!.config = config
+                binding!!.onDemand = onDemand
+            }
         }
         super.onViewStateRestored(savedInstanceState)
     }
@@ -327,6 +342,7 @@ class TunnelEditorFragment : BaseFragment(), MenuProvider {
 
     companion object {
         private const val KEY_LOCAL_CONFIG = "local_config"
+        private const val KEY_LOCAL_ON_DEMAND = "local_on_demand"
         private const val KEY_ORIGINAL_NAME = "original_name"
         private const val TAG = "WireGuard/TunnelEditorFragment"
     }
