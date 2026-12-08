@@ -1,0 +1,99 @@
+# Debug builds of the on-demand branch, to test on a phone. Not part of the patch series.
+name: On-demand debug APK
+
+on:
+  push:
+    branches: [on-demand-ci]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: on-demand-debug
+  cancel-in-progress: false
+
+defaults:
+  run:
+    shell: bash
+
+env:
+  # SHA-256 of the certificate in the DEBUG_KEYSTORE_BASE64 secret. Every build is checked
+  # against it, so that each APK installs over the previous one.
+  DEBUG_CERT_SHA256: bcb15dad78c10af7b1e90a39e468863c834aa830c1ee76db67b20548f0a51cc0
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          submodules: recursive
+          fetch-depth: 0
+
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 21
+          cache: gradle
+
+      - name: Install the debug keystore
+        env:
+          DEBUG_KEYSTORE_BASE64: ${{ secrets.DEBUG_KEYSTORE_BASE64 }}
+        run: |
+          if [ -z "$DEBUG_KEYSTORE_BASE64" ]; then
+            echo "::error::The DEBUG_KEYSTORE_BASE64 secret is missing. Add it under Settings > Secrets and variables > Actions, so that every build is signed with the same key."
+            exit 1
+          fi
+          # The Android Gradle plugin reads debug.keystore from ANDROID_USER_HOME if it is set,
+          # else from .android in XDG_CONFIG_HOME (which GitHub's runners set) or in the home
+          # directory, and creates a new key if there is none. Point it at a folder of our own.
+          echo "XDG_CONFIG_HOME=${XDG_CONFIG_HOME:-(unset)} ANDROID_USER_HOME=${ANDROID_USER_HOME:-(unset)}"
+          dir="$RUNNER_TEMP/android-user-home"
+          mkdir -p "$dir"
+          echo "$DEBUG_KEYSTORE_BASE64" | base64 -d > "$dir/debug.keystore"
+          echo "ANDROID_USER_HOME=$dir" >> "$GITHUB_ENV"
+          sha256="$(keytool -list -v -keystore "$dir/debug.keystore" -storepass android -alias androiddebugkey |
+            sed -n 's/^[[:space:]]*SHA256: //p' | tr -d ':' | tr 'A-F' 'a-f')"
+          echo "Keystore certificate SHA-256 digest: $sha256"
+          if [ "$sha256" != "$DEBUG_CERT_SHA256" ]; then
+            echo "::error::The DEBUG_KEYSTORE_BASE64 secret holds a different key than the expected one."
+            exit 1
+          fi
+
+      - name: Build
+        run: |
+          version="$(sed -n 's/^wireguardVersionName=//p' gradle.properties)-ondemand.${{ github.run_number }}"
+          ./gradlew --no-daemon -PwireguardVersionName="$version" :ui:testDebugUnitTest :ui:assembleDebug
+
+      - name: Check the signing key
+        run: |
+          apksigner="$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -n 1)/apksigner"
+          "$apksigner" verify --print-certs ui/build/outputs/apk/debug/ui-debug.apk | tee certs.txt
+          if ! grep -q "certificate SHA-256 digest: $DEBUG_CERT_SHA256" certs.txt; then
+            echo "::error::The APK is not signed with the expected debug key, so it would not install over earlier builds."
+            exit 1
+          fi
+
+      - name: Publish a pre-release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag="on-demand-debug-${{ github.run_number }}"
+          apk="wireguard-on-demand-debug-${{ github.run_number }}.apk"
+          cp ui/build/outputs/apk/debug/ui-debug.apk "$apk"
+          {
+            echo "Debug build of \`$GITHUB_REF_NAME\` at ${GITHUB_SHA::12}."
+            echo
+            echo "Installs as com.wireguard.android.debug, next to the regular WireGuard app."
+            echo
+            echo "Commits:"
+            git log --format='- %s' origin/master..HEAD || true
+          } > notes.md
+          if gh release view "$tag" > /dev/null 2>&1; then
+            gh release upload "$tag" "$apk" --clobber
+          else
+            gh release create "$tag" "$apk" --prerelease --target "$GITHUB_SHA" \
+              --title "On-demand debug build ${{ github.run_number }}" --notes-file notes.md
+          fi
