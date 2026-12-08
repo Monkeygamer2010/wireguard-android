@@ -469,3 +469,40 @@ ends with the single `Assisted-by:` trailer (see open question 5).
 8. **Background-start fix**: its own first patch with a `tunnel:` prefix, written to stand alone (§6.3).
 9. **Phase 4 checklist** also covers Samsung sleeping / deep sleeping apps: how to check, how
    to exclude, and a test after the app hasn't been opened for several days.
+
+## 12. Implementation notes (Phase 2, 2026-12-08)
+
+The series is on branch `on-demand` (8 commits on `e7b3a3c`). Where it differs from the design above:
+
+- **JSON codec** lives in commit 2 (storage), not commit 1, so commit 1 stays free of Android
+  classes and fully unit-tested (14 JUnit tests: every cell of the §3 table, normalisation,
+  network classification, SSID parsing and unquoting).
+- **Filtering** (NOT_VPN, INTERNET, FOREGROUND on 28+, Wi-Fi vs cellular/Ethernet/Bluetooth) is
+  done by the `NetworkRequest` itself, so the runtime callback only ever sees networks that the
+  wake-ups would match. Other transports (USB, Thread, satellite) are ignored.
+- **Wake-up loop guard**: before Android 9, PendingIntent listens are not restricted to
+  FOREGROUND networks (`pendingListenForNetwork` doesn't add it; callback listens do), so a
+  wake-up can match a background network that the callback never reports. A wake-up that fires
+  while the callback doesn't see a matching network is *suppressed* (not re-armed) until the
+  callback sees one. At most one extra wake per network event, never a loop.
+- **Location info**: `FLAG_INCLUDE_LOCATION_INFO` (31+) and `WifiManager.getConnectionInfo()`
+  (≤30) are only used when an enabled tunnel has SSID rules, so non-SSID users never touch
+  location. SSIDs are never logged (logs are shared in bug reports).
+- **Manual toggles vs evaluation**: `switchTunnel()` runs under the monitor's evaluation mutex,
+  so the user and on-demand never call the backend at the same time.
+- **Always-on pause**: turning on a tunnel with rules while paused brings it up directly; the
+  "paused" note is shown in the detail card (not the editor). `restoreState()` skips on-demand
+  tunnels only when not paused.
+- **Turning on B with rules** on a single-tunnel backend brings A down explicitly (iOS: enabling
+  B's configuration disables A's), since on-demand may decide not to bring B up.
+- **Turning on a rules tunnel without VPN consent** throws VPN_NOT_AUTHORIZED, so the Quick
+  Settings tile falls back to `TunnelToggleActivity` for the consent dialog.
+- **Permissions**: `ACCESS_WIFI_STATE` has `maxSdkVersion="30"`; location hardware features are
+  declared `required="false"` (lint `PermissionImpliesUnsupportedHardware`; keeps the app
+  available on devices without GPS).
+- **Process start with no on-demand tunnels**: no binder calls at all. Wake-ups whose state is
+  unknown are left alone; a stray one (on-demand disabled while the process died) disarms
+  everything when it fires.
+- **Lint**: the 5 lint errors on `lintDebug` are pre-existing (QuickTile*, Application,
+  SnackbarUpdateShower); the series adds none, and only MissingTranslation warnings for its
+  new strings (expected: Crowdin).
